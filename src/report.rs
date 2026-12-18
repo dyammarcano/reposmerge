@@ -284,6 +284,18 @@ mod tests {
         hex::encode(h.finalize())
     }
 
+    #[test]
+    fn load_plan_names_the_file_it_cannot_read_or_parse() {
+        let dir = TempDir::new();
+        let path = dir.path().join("plan.json");
+        let named = || load_plan(&path).unwrap_err().to_string();
+        let missing = named();
+        assert!(missing.contains(&path.display().to_string()), "{missing}");
+        fs::write(&path, b"not json").unwrap();
+        let broken = named();
+        assert!(broken.contains(&path.display().to_string()), "{broken}");
+    }
+
     // Port of Go TestWriteAndLoadPlanRoundTrips.
     #[test]
     fn test_write_and_load_plan_round_trips() {
