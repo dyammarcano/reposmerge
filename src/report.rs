@@ -139,8 +139,15 @@ pub fn write_plan(dir: &Path, p: &model::Plan) -> io::Result<()> {
 
 /// LoadPlan reads a plan.json.
 pub fn load_plan(path: &Path) -> io::Result<model::Plan> {
-    let b = fs::read(path)?;
-    serde_json::from_slice(&b).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    // The system error alone does not say which file is missing.
+    let b = fs::read(path)
+        .map_err(|e| io::Error::new(e.kind(), format!("read plan {}: {e}", path.display())))?;
+    serde_json::from_slice(&b).map_err(|e| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("parse plan {}: {e}", path.display()),
+        )
+    })
 }
 
 /// WriteChecksums walks every file under `dest` (including `.git`) and writes
