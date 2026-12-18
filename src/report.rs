@@ -139,8 +139,15 @@ pub fn write_plan(dir: &Path, p: &model::Plan) -> io::Result<()> {
 
 /// LoadPlan reads a plan.json.
 pub fn load_plan(path: &Path) -> io::Result<model::Plan> {
-    let b = fs::read(path)?;
-    serde_json::from_slice(&b).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    // The system error alone does not say which file is missing.
+    let b = fs::read(path)
+        .map_err(|e| io::Error::new(e.kind(), format!("read plan {}: {e}", path.display())))?;
+    serde_json::from_slice(&b).map_err(|e| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("parse plan {}: {e}", path.display()),
+        )
+    })
 }
 
 /// WriteChecksums walks every file under `dest` (including `.git`) and writes
@@ -275,6 +282,18 @@ mod tests {
         let mut h = Sha256::new();
         h.update(data);
         hex::encode(h.finalize())
+    }
+
+    #[test]
+    fn load_plan_names_the_file_it_cannot_read_or_parse() {
+        let dir = TempDir::new();
+        let path = dir.path().join("plan.json");
+        let named = || load_plan(&path).unwrap_err().to_string();
+        let missing = named();
+        assert!(missing.contains(&path.display().to_string()), "{missing}");
+        fs::write(&path, b"not json").unwrap();
+        let broken = named();
+        assert!(broken.contains(&path.display().to_string()), "{broken}");
     }
 
     // Port of Go TestWriteAndLoadPlanRoundTrips.

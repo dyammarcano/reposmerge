@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use assert_cmd::Command as AssertCommand;
 use predicates::prelude::*;
@@ -42,17 +43,20 @@ fn write(dir: &Path, name: &str, content: &str) {
     std::fs::write(dir.join(name), content).expect("write file");
 }
 
-/// Unique temp dir under the OS temp dir.
+/// Unique temp dir under the OS temp dir. The clock alone is not unique: two tests that ask at the
+/// same instant would share a folder, and the first to end would delete it under the other.
 fn temp_dir(tag: &str) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let d = std::env::temp_dir().join(format!(
-        "reposmerge-cli-{tag}-{}-{nanos}",
-        std::process::id()
+        "reposmerge-cli-{tag}-{}-{nanos}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::create_dir_all(&d).unwrap();
+    std::fs::create_dir(&d).unwrap();
     d
 }
 
